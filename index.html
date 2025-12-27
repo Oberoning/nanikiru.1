@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#111111">
+    <title>ナニを切るんだい</title>
+    <style>
+        :root {
+            --bg-table: #10251b;
+            --bg-dark: #0a0a0a;
+            --text-gold: #eebb00;
+            --text-white: #f0f0f0;
+            --danger: #ff3333;
+            --safe: #00cc66;
+            --push: #ff9900;
+            /* スマホの横幅に合わせて牌サイズを最大化 (14枚収まるギリギリ) */
+            --tile-base-w: 6.6vw; 
+        }
+        
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Meiryo", sans-serif;
+            background-color: var(--bg-dark); 
+            color: var(--text-white); 
+            margin: 0;
+            display: flex; 
+            flex-direction: column; 
+            height: 100vh; 
+            height: 100dvh; /* モバイルブラウザのアドレスバー対策 */
+            overflow: hidden; 
+            touch-action: manipulation;
+            overscroll-behavior: none; /* バウンススクロール防止 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* --- UIパーツ --- */
+        .header { 
+            background: #111; 
+            padding: 12px 10px; 
+            padding-top: max(12px, env(safe-area-inset-top)); /* ノッチ対策 */
+            text-align: center; 
+            font-size: 0.9rem; 
+            font-weight: 800; 
+            color: var(--text-gold); 
+            border-bottom: 1px solid #333; 
+            position: relative; 
+            z-index: 10;
+        }
+        .home-btn { 
+            position: absolute; 
+            left: 10px; 
+            bottom: 8px; /* 下揃えで調整 */
+            background: none; 
+            border: 1px solid #444; 
+            color: #aaa; 
+            padding: 4px 10px; 
+            border-radius: 4px; 
+            font-size: 0.7rem; 
+            cursor: pointer; 
+        }
+        
+        .status-bar { 
+            background: #151515; 
+            padding: 6px 12px; 
+            display: flex; 
+            justify-content: space-between; 
+            font-size: 0.75rem; 
+            color: #888; 
+            border-bottom: 1px solid #222; 
+        }
+        
+        /* --- ゲーム画面 --- */
+        .container { 
+            flex-grow: 1; 
+            position: relative; 
+            background-color: var(--bg-table); 
+            display: flex; 
+            flex-direction: column; 
+            overflow: hidden; 
+        }
+        .container.danger-mode { 
+            box-shadow: inset 0 0 40px rgba(255, 0, 0, 0.3); 
+        }
+
+        /* 河 - スマホで見やすく調整 */
+        .river-area { 
+            display: grid; 
+            grid-template-columns: 1fr 1fr 1fr; 
+            gap: 2px; 
+            padding: 5px; 
+            flex-grow: 1; 
+            align-content: start; 
+        }
+        .river-section { 
+            background: rgba(0,0,0,0.3); 
+            border-radius: 4px; 
+            padding: 4px 2px; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            min-height: 60px; 
+        }
+        .river-section h3 {
+            margin: 0 0 4px 0;
+            font-size: 0.6rem;
+            color: #999;
+        }
+        .river-tiles { 
+            display: flex; 
+            flex-wrap: wrap; 
+            justify-content: center; 
+            gap: 1px; 
+            width: 100%; 
+        }
+        .small-tile { 
+            font-size: 13px; /* 少し大きく */
+            color: #eee; 
+            text-shadow: 1px 1px 0 #000; 
+            line-height: 1;
+        }
+        .riichi-stick { 
+            width: 80%; 
+            height: 4px; 
+            background: #fff; 
+            box-shadow: 0 0 5px #f00; 
+            margin-bottom: 4px; 
+            border-radius: 2px; 
+            position: relative; 
+            animation: pulse 1s infinite; 
+        }
+        .riichi-dot { 
+            width: 6px; 
+            height: 6px; 
+            background: #f00; 
+            border-radius: 50%; 
+            position: absolute; 
+            top: -1px; 
+            left: 50%; 
+            transform: translateX(-50%); 
+        }
+
+        /* 中央情報 */
+        .center-info { 
+            background: rgba(0,0,0,0.7); 
+            margin: 0 8px 8px 8px; 
+            padding: 8px 12px; 
+            border-radius: 8px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            border: 1px solid #444; 
+            flex-shrink: 0; 
+            backdrop-filter: blur(4px);
+        }
+        .info-text { font-size: 0.8rem; line-height: 1.3; }
+        .dora-box { 
+            font-size: 1.3rem; 
+            background: #222; 
+            padding: 0 10px; 
+            border-radius: 4px; 
+            color: var(--text-gold); 
+            border: 1px solid var(--text-gold); 
+            margin-left: 10px; 
+        }
+
+        /* 手牌 - タップしやすく */
+        .my-hand-area { 
+            background: linear-gradient(to top, rgba(0,0,0,0.95), transparent); 
+            padding: 10px 0;
+            padding-bottom: max(20px, env(safe-area-inset-bottom)); /* ホームバー対策 */
+            display: flex; 
+            justify-content: center; 
+            align-items: flex-end; 
+            width: 100%; 
+            min-height: 90px;
+        }
+        .tile {
+            width: var(--tile-base-w); 
+            height: calc(var(--tile-base-w) * 1.38); 
+            max-width: 46px; 
+            max-height: 64px;
+            background: #fff; 
+            color: #000; 
+            font-size: 5.8vw; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center;
+            border-radius: 4px; 
+            cursor: pointer; 
+            box-shadow: 0 4px 4px rgba(0,0,0,0.5); 
+            position: relative; 
+            margin: 0 1px; 
+            user-select: none;
+            transition: transform 0.05s;
+        }
+        @media (min-width: 600px) { .tile { font-size: 32px; } }
+        
+        .tile:active { transform: translateY(4px); background: #ddd; }
+        .tile.tsumo { margin-left: 3vw; }
+        .tile.man { color: #b71c1c; } .tile.sou { color: #1b5e20; } .tile.pin { color: #0d47a1; }
+        .tile-inline { display: inline-block; background: #fff; color: #000; padding: 0 3px; border-radius: 2px; margin: 0 2px; font-size: 0.9em; font-weight: bold; border: 1px solid #999; }
+        .tile-inline.man { color: #b71c1c; } .tile-inline.sou { color: #1b5e20; } .tile-inline.pin { color: #0d47a1; }
+
+        /* アラート */
+        .alert-overlay {
+            position: absolute; top: 35%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(231, 76, 60, 0.95); padding: 8px 30px; color: #fff; font-weight: 900; font-size: 1.6rem;
+            border-radius: 50px; animation: flash 1.5s infinite; pointer-events: none; z-index: 20; display: none;
+            border: 2px solid #fff; box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            white-space: nowrap;
+        }
+        @keyframes flash { 0%, 100% { opacity: 0.9; transform: translate(-50%, -50%) scale(1); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } }
+
+        /* モーダル (ボトムシートスタイル) */
+        .modal { 
+            display: none; 
+            position: fixed; 
+            top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.85); 
+            z-index: 100; 
+            justify-content: center; 
+            align-items: flex-end; /* 下寄せ */
+        }
+        .modal-content {
+            background: #1a1a1a; 
+            width: 100%; 
+            max-width: 600px; 
+            border-top: 3px solid var(--text-gold);
+            padding: 20px 15px; 
+            padding-bottom: max(20px, env(safe-area-inset-bottom));
+            border-radius: 16px 16px 0 0; 
+            box-shadow: 0 -10px 50px rgba(0,0,0,0.8);
+            max-height: 85vh; 
+            overflow-y: auto; 
+            animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+        .analysis-box { background: #252525; border-radius: 8px; padding: 12px; margin-bottom: 12px; border-left: 5px solid #555; }
+        .analysis-box.good { border-left-color: var(--safe); }
+        .analysis-box.bad { border-left-color: var(--danger); }
+        .analysis-box.push { border-left-color: var(--push); }
+        
+        .box-title { font-size: 0.8rem; color: #aaa; margin-bottom: 6px; display: flex; justify-content: space-between; }
+        .box-main { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 1.1rem;}
+
+        .res-badge { display: inline-block; padding: 4px 10px; border-radius: 4px; font-weight: 800; font-size: 0.85rem; margin-bottom: 8px; }
+        .res-badge.correct { background: var(--safe); color: #fff; }
+        .res-badge.wrong { background: var(--danger); color: #fff; }
+        .res-badge.push { background: var(--push); color: #fff; }
+
+        .res-title { font-size: 1.4rem; font-weight: bold; color: #fff; margin-bottom: 10px; line-height: 1.2; }
+        .res-detail { font-size: 0.9rem; line-height: 1.6; color: #ccc; }
+        .res-detail b { color: var(--text-gold); }
+        .res-detail ul { margin: 5px 0 5px 18px; padding: 0; }
+        .res-detail li { margin-bottom: 4px; }
+
+        .next-btn { 
+            width: 100%; 
+            padding: 16px; 
+            border: none; 
+            border-radius: 12px; 
+            background: var(--text-gold); 
+            color: #000; 
+            font-weight: 800; 
+            font-size: 1.1rem; 
+            cursor: pointer; 
+            margin-top: 10px;
+            box-shadow: 0 4px 10px rgba(238, 187, 0, 0.2);
+        }
+        .next-btn:active { transform: scale(0.98); }
+
+        /* ホーム */
+        #screen-home { 
+            justify-content: center; 
+            align-items: center; 
+            background: linear-gradient(135deg, #050505, #1a1a1a); 
+            padding: 20px; 
+            text-align: center; 
+        }
+        .title-logo { 
+            font-size: 2.5rem; 
+            font-weight: 900; 
+            color: var(--text-gold); 
+            margin-bottom: 15px; 
+            text-shadow: 0 0 25px rgba(241, 196, 15, 0.4); 
+            line-height: 1.1;
+        }
+        .best-streak-box { 
+            background: #222; 
+            padding: 20px 40px; 
+            border-radius: 12px; 
+            margin: 40px 0; 
+            border: 1px solid #444; 
+        }
+        .best-streak-num { font-size: 3.5rem; font-weight: bold; color: var(--text-white); }
+        .menu-btn { 
+            background: var(--text-gold); 
+            color: #000; 
+            border: none; 
+            padding: 18px 40px; 
+            font-size: 1.2rem; 
+            font-weight: bold; 
+            border-radius: 50px; 
+            cursor: pointer; 
+            margin: 10px 0; 
+            width: 85%; 
+            max-width: 320px; 
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        
+        /* 復習 */
+        #screen-review { background: #111; overflow-y: auto; padding: 20px 10px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+        .review-item { background: #222; border-radius: 8px; padding: 15px; margin-bottom: 15px; border: 1px solid #444; }
+        .review-hand { display: flex; flex-wrap: nowrap; gap: 1px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #333; }
+        .review-hand .tile { width: 28px; height: 38px; font-size: 18px; max-width: none; pointer-events: none; }
+        .review-comparison { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .review-choice { font-size: 0.85rem; line-height: 1.4; }
+
+        @keyframes pulse { 0% { opacity: 0.7; } 50% { opacity: 1; } 100% { opacity: 0.7; } }
+
+    </style>
+</head>
+<body>
+
+    <div id="screen-home" style="display:flex; flex-direction:column; height:100%;" class="active">
+        <div class="title-logo">ナニを<br>切るんだい</div>
+        <div style="font-size:0.8rem; color:#666;">PUSH / PULL / EFFICIENCY</div>
+        
+        <div class="best-streak-box">
+            <div style="font-size:0.7rem; color:#888;">BEST STREAK</div>
+            <div class="best-streak-num" id="home-best-streak">0</div>
+        </div>
+
+        <button class="menu-btn" onclick="startGame()">修行開始</button>
+        <button class="menu-btn" style="background:#333; color:#fff;" onclick="showReview()">間違えた問題</button>
+    </div>
+
+    <div id="screen-game" style="display:none; flex-direction:column; height:100%;">
+        <div class="header">
+            <button class="home-btn" onclick="goHome()">🏠 TOP</button>
+            ナニを切るんだい
+        </div>
+        <div class="status-bar">
+            <span>SCORE: <b id="game-score-diff">0</b></span>
+            <span>STREAK: <b id="game-streak">0</b></span>
+        </div>
+
+        <div class="container" id="game-table">
+            <div id="alert-msg" class="alert-overlay">REACH!!</div>
+            <div class="river-area">
+                <div class="river-section"><h3>LEFT</h3><div id="river-left" class="river-tiles"></div></div>
+                <div class="river-section"><h3>CENTER</h3><div id="river-center" class="river-tiles"></div></div>
+                <div class="river-section"><h3>RIGHT</h3><div id="river-right" class="river-tiles"></div></div>
+            </div>
+            <div class="center-info">
+                <div class="info-text">
+                    <div id="ctx-round" style="font-weight:bold; color:#fff;"></div>
+                    <div id="ctx-status" style="color:#aaa;"></div>
+                </div>
+                <div style="display:flex; align-items:center;">
+                    <span style="font-size:0.6rem; color:#888;">DORA</span>
+                    <div id="ctx-dora" class="dora-box"></div>
+                </div>
+            </div>
+            <div id="my-hand" class="my-hand-area"></div>
+        </div>
+
+        <div id="modal" class="modal">
+            <div class="modal-content">
+                <div id="res-badge" class="res-badge"></div>
+                <div id="res-title" class="res-title"></div>
+                <div id="res-body"></div>
+                <button class="next-btn" onclick="nextProblem()">NEXT HAND</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen-review" style="display:none; flex-direction:column; height:100%;">
+        <div class="header"><button class="home-btn" onclick="goHome()">🏠 BACK</button> 間違えた問題</div>
+        <div id="review-list"></div>
+    </div>
+
+<script>
+    // --- データ定義 ---
+    const TILE_MAP = {'1m':'🀇','2m':'🀈','3m':'🀉','4m':'🀊','5m':'🀋','6m':'🀌','7m':'🀍','8m':'🀎','9m':'🀏','1s':'🀐','2s':'🀑','3s':'🀒','4s':'🀓','5s':'🀔','6s':'🀕','7s':'🀖','8s':'🀗','9s':'🀘','1p':'🀙','2p':'🀚','3p':'🀛','4p':'🀜','5p':'🀝','6p':'🀞','7p':'🀟','8p':'🀠','9p':'🀡','1z':'🀀','2z':'🀁','3z':'🀂','4z':'🀃','5z':'🀆','6z':'🀅','7z':'🀄'};
+    function getType(t){ return t.includes('m')?'man':t.includes('s')?'sou':t.includes('p')?'pin':'ji'; }
+    function getNum(t){ return parseInt(t)||0; }
+    function tileHtml(t){ return `<span class="tile-inline ${getType(t)}">${TILE_MAP[t]}</span>`; }
+
+    // --- 状態管理・セーブ機能 ---
+    let bestStreak = parseInt(localStorage.getItem('mahjong_best_streak') || 0);
+    let currentStreak = parseInt(localStorage.getItem('mahjong_current_streak') || 0);
+    let historyData = [];
+    try {
+        const savedHistory = localStorage.getItem('mahjong_history');
+        if (savedHistory) {
+            historyData = JSON.parse(savedHistory);
+        }
+    } catch (e) {
+        historyData = [];
+    }
+
+    function saveData() {
+        localStorage.setItem('mahjong_best_streak', bestStreak);
+        localStorage.setItem('mahjong_current_streak', currentStreak);
+        localStorage.setItem('mahjong_history', JSON.stringify(historyData));
+    }
+
+    // --- ロジック: 完成面子検出 ---
+    function getMentsuTiles(hand) {
+        let tiles = [...hand];
+        let mentsuTiles = [];
+        const order = {'man':0,'pin':1,'sou':2,'ji':3};
+        tiles.sort((a,b)=>{
+            if(getType(a)!==getType(b)) return order[getType(a)]-order[getType(b)];
+            return getNum(a)-getNum(b);
+        });
+        let usedIndices = new Set();
+        // 刻子
+        for(let i=0; i<tiles.length-2; i++) {
+            if(usedIndices.has(i)) continue;
+            if(tiles[i] === tiles[i+1] && tiles[i] === tiles[i+2]) {
+                mentsuTiles.push(tiles[i], tiles[i+1], tiles[i+2]);
+                usedIndices.add(i); usedIndices.add(i+1); usedIndices.add(i+2);
+            }
+        }
+        // 順子
+        for(let i=0; i<tiles.length-2; i++) {
+            if(usedIndices.has(i)) continue;
+            if(getType(tiles[i]) === 'ji') continue;
+            let next1 = (getNum(tiles[i])+1) + getType(tiles[i]).charAt(0); 
+            let next2 = (getNum(tiles[i])+2) + getType(tiles[i]).charAt(0);
+            let idx1 = -1, idx2 = -1;
+            for(let j=i+1; j<tiles.length; j++) {
+                if(!usedIndices.has(j)) {
+                    if(tiles[j] === next1 && idx1===-1) idx1 = j;
+                    else if(tiles[j] === next2 && idx2===-1) idx2 = j;
+                }
+            }
+            if(idx1 !== -1 && idx2 !== -1) {
+                mentsuTiles.push(tiles[i], tiles[idx1], tiles[idx2]);
+                usedIndices.add(i); usedIndices.add(idx1); usedIndices.add(idx2);
+            }
+        }
+        return mentsuTiles;
+    }
+
+    // --- ロジック: 有効牌計算 (詳細) ---
+    function getConnectors(discard, hand) {
+        const remaining = hand.filter((_, i) => i !== hand.indexOf(discard));
+        let connects = [];
+        let score = 0;
+        remaining.forEach(t => {
+            const type = getType(t);
+            const num = getNum(t);
+            if(type === 'ji') {
+                if(remaining.filter(x=>x===t).length >= 1) {
+                    if(!connects.includes(t)) { connects.push(t); score += 8; }
+                }
+            } else {
+                for (let i = -2; i <= 2; i++) {
+                    const targetNum = num + i;
+                    if(targetNum < 1 || targetNum > 9) continue;
+                    const targetTile = targetNum + t.slice(-1);
+                    if(i === 0) { 
+                        const count = remaining.filter(x => x === targetTile).length;
+                        if(count === 1 && !connects.includes(targetTile)) { connects.push(targetTile); score += 4; }
+                    } else if(Math.abs(i) === 1) { 
+                         if(!connects.includes(targetTile)) { connects.push(targetTile); score += 6; }
+                    } else if(Math.abs(i) === 2) { 
+                         if(!connects.includes(targetTile)) { connects.push(targetTile); score += 3; }
+                    }
+                }
+            }
+        });
+        connects = [...new Set(connects)].sort();
+        return { list: connects, score: score }; 
+    }
+
+    // --- ロジック: 安全度詳細 (詳細) ---
+    function getSafetyDetails(tile, river) {
+        if(river.includes(tile)) return { level: 100, reason: "現物" };
+        const type = getType(tile);
+        if(type === 'ji') return { level: 30, reason: "字牌(生)" };
+        const num = getNum(tile);
+        const sujiMap = {1:[4], 2:[5], 3:[6], 4:[1,7], 5:[2,8], 6:[3,9], 7:[4], 8:[5], 9:[6]};
+        const sujiCandidates = sujiMap[num];
+        let isSuji = false;
+        if(sujiCandidates) {
+             const suffix = tile.slice(-1);
+             isSuji = sujiCandidates.some(s => river.includes(s + suffix));
+        }
+        if(isSuji) return { level: 50, reason: "スジ" };
+        if(num === 1 || num === 9) return { level: 20, reason: "無筋(端)" };
+        return { level: 0, reason: "無筋(危険)" };
+    }
+
+    // --- 評価・分析 ---
+    function analyze(scenario) {
+        const fullHand = [...scenario.hand, scenario.tsumo];
+        const river = scenario.river;
+        const isRiichi = scenario.isRiichi;
+
+        let results = fullHand.map(tile => {
+            const eff = getConnectors(tile, fullHand);
+            const safe = getSafetyDetails(tile, river);
+            
+            // メンツ保護
+            const mentsuBefore = getMentsuTiles(fullHand);
+            const isMentsuPart = mentsuBefore.includes(tile);
+            
+            let score = 0;
+            let reasons = [];
+
+            if(isMentsuPart) {
+                score -= 500;
+                reasons.push("完成面子破壊");
+            }
+
+            if(isRiichi) {
+                if(safe.level === 100) score += 500; 
+                else score += safe.level * 3;
+                if(scenario.myValue >= 3 && safe.level < 50) score += 20; 
+                score += eff.score;
+            } else {
+                score += eff.score * 10;
+                score += safe.level * 0.1;
+                if(getType(tile)==='ji') { score += 50; reasons.push("字牌処理"); }
+            }
+            
+            // 効率評価点(表示用)
+            let effScore = eff.score * 10;
+            if(isMentsuPart) effScore = 0;
+
+            return { tile, score, eff, safe, reasons, effScore };
+        });
+
+        results.sort((a,b) => b.score - a.score);
+        return results;
+    }
+
+    // --- シナリオ生成 ---
+    function generateScenario() {
+        const suits = ['m','p','s','z'];
+        let deck = [];
+        suits.forEach(s => {
+            const lim=s==='z'?7:9; for(let i=1;i<=lim;i++) deck.push(i+s);
+        });
+        const isRiichi = Math.random()>0.5;
+        const scoreState = Math.floor(Math.random()*3) - 1; 
+        const dora = deck[Math.floor(Math.random()*deck.length)];
+        let myValue = Math.floor(Math.random()*4); 
+
+        let hand = ['1p','2p','3p','4s','5s','6s','8s','8s','8s','6s','6s','2m','3m','5z'];
+        if(Math.random() > 0.3) {
+            hand = [];
+            for(let i=0; i<4; i++) { 
+                 const s = ['m','p','s'][Math.floor(Math.random()*3)];
+                 const n = Math.floor(Math.random()*7)+1;
+                 if(Math.random()>0.5) hand.push(n+s, (n+1)+s, (n+2)+s); 
+                 else hand.push(n+s, (n+1)+s); 
+            }
+            while(hand.length < 13) hand.push(deck[Math.floor(Math.random()*deck.length)]);
+        }
+        
+        const tsumo = deck[Math.floor(Math.random()*deck.length)];
+        const river = [];
+        for(let i=0; i<15; i++) river.push(deck[Math.floor(Math.random()*deck.length)]);
+        river.push(hand[0]);
+
+        return { isRiichi, scoreState, myValue, hand, tsumo, river, dora };
+    }
+
+    // --- ゲーム進行 ---
+    let currentScenario = null;
+    let currentAnalysis = null;
+
+    function startGame() {
+        document.getElementById('screen-home').style.display='none';
+        document.getElementById('screen-game').style.display='flex';
+        document.getElementById('screen-review').style.display='none';
+        document.getElementById('game-streak').innerText = currentStreak;
+        nextProblem();
+    }
+    
+    function goHome() {
+        document.getElementById('screen-home').style.display='flex';
+        document.getElementById('screen-game').style.display='none';
+        document.getElementById('screen-review').style.display='none';
+        document.getElementById('home-best-streak').innerText = bestStreak;
+    }
+
+    function showReview() {
+        document.getElementById('screen-home').style.display='none';
+        document.getElementById('screen-game').style.display='none';
+        document.getElementById('screen-review').style.display='flex';
+        renderReview();
+    }
+
+    function nextProblem() {
+        document.getElementById('modal').style.display='none';
+        document.getElementById('alert-msg').style.display='none';
+        document.getElementById('game-table').classList.remove('danger-mode');
+        
+        const sc = generateScenario();
+        currentScenario = sc;
+        currentAnalysis = analyze(sc);
+        renderScene(sc);
+    }
+
+    function renderScene(sc) {
+        let statusText = sc.isRiichi ? "リーチを受けています" : "平場・手作り";
+        if(sc.myValue>=3) statusText += " (勝負手)";
+        document.getElementById('ctx-round').innerText = sc.scoreState===1?"トップ目":sc.scoreState===-1?"ラス目":"平点";
+        document.getElementById('ctx-status').innerText = statusText;
+        document.getElementById('ctx-dora').innerText = TILE_MAP[sc.dora]||sc.dora;
+        
+        const rDiv = document.getElementById('river-center');
+        rDiv.innerHTML = '';
+        if(sc.isRiichi) rDiv.innerHTML += `<div class="riichi-stick"><div class="riichi-dot"></div></div>`;
+        sc.river.forEach(t => rDiv.innerHTML+=`<span class="small-tile">${TILE_MAP[t]||t}</span>`);
+        
+        if(sc.isRiichi) {
+            document.getElementById('alert-msg').style.display='block';
+            document.getElementById('game-table').classList.add('danger-mode');
+        } else {
+             document.getElementById('game-table').classList.remove('danger-mode');
+        }
+
+        const handDiv = document.getElementById('my-hand');
+        handDiv.innerHTML='';
+        const order = {'man':0,'pin':1,'sou':2,'ji':3};
+        let displayHand = [...sc.hand];
+        displayHand.sort((a,b)=>{
+             const tA=getType(a),tB=getType(b);
+             if(order[tA]!==order[tB]) return order[tA]-order[tB];
+             return getNum(a)-getNum(b);
+        });
+        
+        displayHand.forEach(t => handDiv.appendChild(createTile(t)));
+        const tsumoEl = createTile(sc.tsumo);
+        tsumoEl.classList.add('tsumo');
+        handDiv.appendChild(tsumoEl);
+    }
+
+    function createTile(t) {
+        const d = document.createElement('div');
+        d.className = `tile ${getType(t)}`;
+        d.innerText = TILE_MAP[t]||t;
+        d.onclick = () => checkAnswer(t);
+        return d;
+    }
+
+    function checkAnswer(tile) {
+        const best = currentAnalysis[0];
+        const user = currentAnalysis.find(r => r.tile === tile);
+        const isCorrect = user.score >= best.score - 5; 
+        
+        if(isCorrect) {
+            currentStreak++;
+            if(currentStreak > bestStreak) bestStreak = currentStreak;
+            saveData();
+            showModal(true, user, best);
+        } else {
+            historyData.unshift({ scenario: currentScenario, user: user, best: best });
+            if(historyData.length > 20) historyData.pop();
+            currentStreak = 0;
+            saveData();
+            showModal(false, user, best);
+        }
+        document.getElementById('game-streak').innerText = currentStreak;
+    }
+
+    // --- 解説モーダル (詳細版) ---
+    function showModal(isWin, user, best) {
+        const m = document.getElementById('modal');
+        const badge = document.getElementById('res-badge');
+        const title = document.getElementById('res-title');
+        const body = document.getElementById('res-body');
+
+        if(isWin) {
+            badge.className = 'res-badge correct'; badge.innerText = 'EXCELLENT';
+            title.innerText = "正着 / 見事な判断";
+        } else {
+            badge.className = 'res-badge wrong'; badge.innerText = 'MISTAKE';
+            title.innerText = "悪手 / 判断ミス";
+        }
+
+        let html = '';
+        
+        // USER
+        html += `<div class="analysis-box ${isWin?'good':'bad'}">`;
+        html += `<div class="box-title">YOUR CHOICE</div>`;
+        html += `<div class="box-main">${tileHtml(user.tile)}</div>`;
+        html += `<div class="res-detail">`;
+        html += `<ul>`;
+        html += `<li>理由: <b>${user.reasons.length?user.reasons.join(', '):'特になし'}</b></li>`;
+        html += `<li>安全度: ${user.safe.reason} (${user.safe.level}%)</li>`;
+        html += `<li>有効牌: ${user.eff.list.length>0 ? user.eff.list.map(t=>tileHtml(t)).join('') : 'なし'} <small>(評価点:${user.effScore})</small></li>`;
+        html += `</ul></div></div>`;
+
+        // AI (If different)
+        if(!isWin) {
+            html += `<div class="analysis-box good">`;
+            html += `<div class="box-title">AI RECOMMEND</div>`;
+            html += `<div class="box-main">${tileHtml(best.tile)}</div>`;
+            html += `<div class="res-detail">`;
+            html += `<ul>`;
+            html += `<li>理由: <b>${best.reasons.length?best.reasons.join(', '):'最大効率'}</b></li>`;
+            html += `<li>安全度: ${best.safe.reason} (${best.safe.level}%)</li>`;
+            html += `<li>有効牌: ${best.eff.list.map(t=>tileHtml(t)).join('')} <small>(評価点:${best.effScore})</small></li>`;
+            html += `</ul></div></div>`;
+        }
+
+        body.innerHTML = html;
+        m.style.display = 'flex';
+    }
+
+    function renderReview() {
+        const list = document.getElementById('review-list');
+        list.innerHTML = '';
+        if(historyData.length === 0) {
+            list.innerHTML = '<div style="text-align:center; color:#666; margin-top:50px;">履歴はありません</div>';
+            return;
+        }
+        historyData.forEach(d => {
+            const div = document.createElement('div');
+            div.className = 'review-item';
+            let handHtml = '';
+            const h = [...d.scenario.hand, d.scenario.tsumo].sort(); 
+            h.forEach(t => handHtml += `<div class="tile ${getType(t)}">${TILE_MAP[t]}</div>`);
+            
+            div.innerHTML = `
+                <div style="font-size:0.7rem; color:#888; margin-bottom:5px;">${d.scenario.isRiichi?'リーチ局面':'平場'}</div>
+                <div class="review-hand">${handHtml}</div>
+                <div class="review-comparison">
+                    <div class="review-choice">
+                        <div>あなた: ${tileHtml(d.user.tile)} <span style="color:#f33">✕</span></div>
+                        <div style="font-size:0.7rem; color:#aaa; margin-top:3px;">安全:${d.user.safe.reason}<br>評価:${d.user.effScore}</div>
+                    </div>
+                    <div class="review-choice">
+                        <div>正解: ${tileHtml(d.best.tile)} <span style="color:#0c6">◎</span></div>
+                        <div style="font-size:0.7rem; color:#aaa; margin-top:3px;">安全:${d.best.safe.reason}<br>評価:${d.best.effScore}</div>
+                    </div>
+                </div>
+            `;
+            list.appendChild(div);
+        });
+    }
+
+    // 初期化表示
+    document.getElementById('home-best-streak').innerText = bestStreak;
+</script>
+</body>
+</html>
